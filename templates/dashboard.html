@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Warehouse Inventory System</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+    <!-- Top Navigation Bar -->
+    <nav class="navbar">
+        <div class="nav-container">
+            <div class="nav-brand">
+                <i class="nav-icon fas fa-boxes"></i>
+                <span class="nav-title">Smart Inventory</span>
+            </div>
+            <div class="nav-actions">
+                <button onclick="simulateSensorReading()" class="btn-icon" title="Simulate Sensor Reading">
+                    <i class="fas fa-satellite-dish"></i>
+                </button>
+                <button onclick="refreshDashboard()" class="btn-icon" title="Refresh Dashboard">
+                    <i class="fas fa-sync-alt"></i>
+                </button>
+                <div class="status-indicator">
+                    <div class="status-dot"></div>
+                    <span class="status-text">Live</span>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <div class="main-container">
+        <!-- Sidebar -->
+        <aside class="sidebar">
+            <div class="sidebar-section">
+                <h3 class="sidebar-title">
+                    <i class="fas fa-chart-bar"></i>
+                    Overview
+                </h3>
+                <div class="metric-card">
+                    <div class="metric-icon urgent">
+                        <i class="fas fa-exclamation-triangle"></i>
+                    </div>
+                    <div class="metric-content">
+                        <div class="metric-value">{{ urgent_count }}</div>
+                        <div class="metric-label">Urgent Actions</div>
+                    </div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-icon warning">
+                        <i class="fas fa-exclamation-circle"></i>
+                    </div>
+                    <div class="metric-content">
+                        <div class="metric-value">{{ low_stock_count }}</div>
+                        <div class="metric-label">Low Stock Items</div>
+                    </div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-icon info">
+                        <i class="fas fa-boxes"></i>
+                    </div>
+                    <div class="metric-content">
+                        <div class="metric-value">{{ inventory|length }}</div>
+                        <div class="metric-label">Total Items</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="sidebar-section">
+                <h3 class="sidebar-title">
+                    <i class="fas fa-history"></i>
+                    System Status
+                </h3>
+                <div class="quick-stat">
+                    <span class="quick-stat-label">
+                        <i class="fas fa-clock"></i>
+                        Last Updated
+                    </span>
+                    <span class="quick-stat-value" id="last-updated">Just now</span>
+                </div>
+                <div class="quick-stat">
+                    <span class="quick-stat-label">
+                        <i class="lucide lucide-server"></i>
+                        System Status
+                    </span>
+                    <span class="quick-stat-value status-active">
+                        <i class="lucide lucide-check-circle"></i>
+                        Active
+                    </span>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="content">
+            <!-- Page Header -->
+            <div class="page-header">
+                <div>
+                    <h1 class="page-title">
+                        <i class="fas fa-tachometer-alt"></i>
+                        Inventory Dashboard
+                    </h1>
+                    <p class="page-subtitle">Real-time monitoring with intelligent restocking recommendations</p>
+                </div>
+                <div class="page-actions">
+                    <button onclick="exportData()" class="btn-secondary">
+                        <i class="fas fa-download"></i>
+                        Export Data
+                    </button>
+                </div>
+            </div>
+
+            <!-- Recommendations Section -->
+            <section class="section">
+                <div class="section-header">
+                    <h2 class="section-title">
+                        <i class="fas fa-chart-line"></i>
+                        Restocking Recommendations
+                    </h2>
+                    <div class="section-actions">
+                        <button onclick="refreshRecommendations()" class="btn-icon-sm" title="Refresh Recommendations">
+                            <i class="fas fa-sync-alt"></i>
+                        </button>
+                    </div>
+                </div>
+                
+                <div class="recommendations-grid">
+                    {% if recommendations %}
+                        {% for rec in recommendations %}
+                            <div class="recommendation-card priority-{{ rec.priority }}">
+                                <div class="card-header">
+                                    <div class="card-title-group">
+                                        <h3 class="card-title">{{ rec.item_name }}</h3>
+                                        <span class="priority-badge badge-{{ rec.priority }}">{{ rec.priority.upper() }}</span>
+                                    </div>
+                                </div>
+                                
+                                <div class="card-body">
+                                    <div class="stats-grid">
+                                        <div class="stat-item">
+                                            <span class="stat-label">
+                                                <i class="fas fa-boxes"></i>
+                                                Current Stock
+                                            </span>
+                                            <span class="stat-value">{{ rec.current_qty }} <small>units</small></span>
+                                        </div>
+                                        <div class="stat-item">
+                                            <span class="stat-label">
+                                                <i class="fas fa-chart-bar"></i>
+                                                Status
+                                            </span>
+                                            <span class="stat-value status-{{ rec.stock_status }}">
+                                                <i class="fas fa-{{ 'times-circle' if rec.stock_status == 'critical' else 'exclamation-circle' if rec.stock_status == 'low' else 'check-circle' }}"></i>
+                                                {{ rec.stock_status.capitalize() }}
+                                            </span>
+                                        </div>
+                                        <div class="stat-item">
+                                            <span class="stat-label">
+                                                <i class="fas fa-chart-line"></i>
+                                                Market Trend
+                                            </span>
+                                            <span class="stat-value trend-{{ rec.market_trend }}">
+                                                <i class="fas fa-{{ 'arrow-up' if rec.market_trend == 'rising' else 'arrow-down' if rec.market_trend == 'falling' else 'minus' }}"></i>
+                                                {{ rec.market_trend.capitalize() }}
+                                                <small>({{ "%+.1f"|format(rec.price_change_pct) }}%)</small>
+                                            </span>
+                                        </div>
+                                    </div>
+                                    
+                                    <div class="action-box">
+                                        <div class="action-label">
+                                            <i class="fas fa-bolt"></i>
+                                            Recommended Action
+                                        </div>
+                                        <div class="action-text">{{ rec.action }}</div>
+                                    </div>
+                                    
+                                    <div class="reason-box">
+                                        <i class="reason-icon fas fa-info-circle"></i>
+                                        <div>
+                                            <p class="reason-text">{{ rec.reason }}</p>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        {% endfor %}
+                    {% else %}
+                        <div class="empty-state">
+                            <i class="empty-icon fas fa-check-circle"></i>
+                            <p class="empty-text">All inventory levels are optimal</p>
+                            <p class="empty-subtext">No restocking recommendations at this time</p>
+                        </div>
+                    {% endif %}
+                </div>
+            </section>
+
+            <!-- Inventory Table Section -->
+            <section class="section">
+                <div class="section-header">
+                    <h2 class="section-title">
+                        <i class="fas fa-database"></i>
+                        Current Inventory
+                    </h2>
+                    <div class="section-actions">
+                        <button onclick="addNewItem()" class="btn-secondary">
+                            <i class="fas fa-plus"></i>
+                            Add Item
+                        </button>
+                    </div>
+                </div>
+
+                <div class="table-wrapper">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>
+                                    <i class="fas fa-tag"></i>
+                                    Item Name
+                                </th>
+                                <th>
+                                    <i class="fas fa-boxes"></i>
+                                    Current Quantity
+                                </th>
+                                <th>
+                                    <i class="fas fa-exclamation-triangle"></i>
+                                    Minimum Threshold
+                                </th>
+                                <th>
+                                    <i class="fas fa-chart-bar"></i>
+                                    Stock Level
+                                </th>
+                                <th>
+                                    <i class="fas fa-clock"></i>
+                                    Last Updated
+                                </th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for item in inventory %}
+                                <tr class="{% if item.current_quantity <= item.min_threshold %}row-warning{% endif %}">
+                                    <td>
+                                        <div class="item-name">
+                                            <div class="item-avatar">{{ item.item_name[0] }}</div>
+                                            <span class="item-text">{{ item.item_name }}</span>
+                                        </div>
+                                    </td>
+                                    <td><strong>{{ item.current_quantity }}</strong></td>
+                                    <td>{{ item.min_threshold }}</td>
+                                    <td>
+                                        <div class="progress-container">
+                                            {% set progress_pct = (item.current_quantity / (item.min_threshold * 2) * 100) | int %}
+                                            {% if progress_pct > 100 %}
+                                                {% set progress_pct = 100 %}
+                                            {% endif %}
+                                            {% if item.current_quantity <= item.min_threshold * 0.5 %}
+                                                {% set bar_color = 'critical' %}
+                                            {% elif item.current_quantity <= item.min_threshold %}
+                                                {% set bar_color = 'warning' %}
+                                            {% else %}
+                                                {% set bar_color = 'success' %}
+                                            {% endif %}
+                                            <div class="progress-bar-wrapper">
+                                                <div class="progress-bar-fill bar-{{ bar_color }}" style="width: {{ progress_pct }}%;"></div>
+                                            </div>
+                                            <span class="progress-text">{{ progress_pct }}%</span>
+                                        </div>
+                                    </td>
+                                    <td class="text-muted">{{ item.last_updated }}</td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- Activity Log Section -->
+            <section class="section">
+                <div class="section-header">
+                    <h2 class="section-title">
+                        <i class="fas fa-history"></i>
+                        Recent Activity
+                    </h2>
+                    <div class="section-actions">
+                        <button onclick="clearActivity()" class="btn-icon-sm" title="Clear Activity">
+                            <i class="fas fa-trash"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="activity-feed">
+                    {% if logs %}
+                        {% for log in logs %}
+                            <div class="activity-item">
+                                <div class="activity-icon">
+                                    <i class="fas fa-{{ 'plus-circle' if 'restock' in log.event.lower() else 'minus-circle' if 'sale' in log.event.lower() or 'sold' in log.event.lower() else 'exclamation-triangle' if 'alert' in log.event.lower() else 'cog' }}"></i>
+                                </div>
+                                <div class="activity-content">
+                                    <p class="activity-text">{{ log.event }}</p>
+                                    <span class="activity-time">{{ log.timestamp }}</span>
+                                </div>
+                            </div>
+                        {% endfor %}
+                    {% else %}
+                        <div class="empty-state">
+                            <i class="empty-icon fas fa-inbox"></i>
+                            <p class="empty-text">No recent activity</p>
+                            <p class="empty-subtext">Activity will appear here as inventory changes</p>
+                        </div>
+                    {% endif %}
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <script>
+        // Update last updated time
+        function updateTime() {
+            const now = new Date();
+            const timeString = now.toLocaleTimeString('en-US', { 
+                hour: '2-digit', 
+                minute: '2-digit' 
+            });
+            const element = document.getElementById('last-updated');
+            if (element) {
+                element.textContent = timeString;
+            }
+        }
+
+        // Function to refresh dashboard
+        function refreshDashboard() {
+            location.reload();
+        }
+
+        // Function to refresh recommendations
+        function refreshRecommendations() {
+            // In a real app, this would make an AJAX call to refresh recommendations
+            location.reload();
+        }
+
+        // Function to export data
+        function exportData() {
+            // In a real app, this would trigger a download
+            alert('Export functionality would be implemented here');
+        }
+
+        // Function to add new item
+        function addNewItem() {
+            // In a real app, this would open a modal or navigate to add item page
+            alert('Add new item functionality would be implemented here');
+        }
+
+        // Function to clear activity
+        function clearActivity() {
+            if (confirm('Are you sure you want to clear all activity?')) {
+                // In a real app, this would make an AJAX call to clear activity
+                location.reload();
+            }
+        }
+
+        // Update time on load
+        updateTime();
+        
+        // Update time every minute
+        setInterval(updateTime, 60000);
+    </script>
+</body>
+</html>
